@@ -1,0 +1,368 @@
+/* ── Rubo AI · Popup ─────────────────────────────────────────────────────────
+   Theme tokens mirror the side panel (sidepanel/style.css) so the popup matches
+   whichever theme the user picked. Keep the two in sync.                        */
+
+:root,
+[data-theme="imperial"] {
+  --bg: #0C0B09;
+  --surface: #1C1914;
+  --surface-raised: #252119;
+  --border: #302820;
+  --hover: #2A2418;
+  --text: #E8DCC8;
+  --text-secondary: #C4B498;
+  --muted: #9A8868;
+  --faint: #6A5C48;
+  --accent: #C89B3C;
+  --accent-fg: #0C0B09;
+  --accent-hover: #D8AB4C;
+  --accent-muted: rgba(200, 155, 60, 0.15);
+  --ink-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+}
+
+[data-theme="winnie"] {
+  --bg: #FFFCF2;
+  --surface: #FFF5D6;
+  --surface-raised: #FFF0C0;
+  --border: #E8D090;
+  --hover: #FFF0C0;
+  --text: #3A2810;
+  --text-secondary: #5C4420;
+  --muted: #8A7040;
+  --faint: #A08850;
+  --accent: #D49020;
+  --accent-fg: #2C1A00;
+  --accent-hover: #E4A030;
+  --accent-muted: rgba(212, 144, 32, 0.12);
+  --ink-grain: none;
+}
+
+[data-theme="blacklist"] {
+  --bg: #060404;
+  --surface: #141010;
+  --surface-raised: #1C1414;
+  --border: #2C0808;
+  --hover: #1C0808;
+  --text: #D0D0D0;
+  --text-secondary: #A8A8A8;
+  --muted: #808080;
+  --faint: #606060;
+  --accent: #C00000;
+  --accent-fg: #FFFFFF;
+  --accent-hover: #E00000;
+  --accent-muted: rgba(192, 0, 0, 0.12);
+  --ink-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+
+[data-theme="baozi"] {
+  --bg: #181008;
+  --surface: #281E10;
+  --surface-raised: #342818;
+  --border: #402E18;
+  --hover: #342818;
+  --text: #E8D0A8;
+  --text-secondary: #C4A878;
+  --muted: #A08050;
+  --faint: #887048;
+  --accent: #D07830;
+  --accent-fg: #140C04;
+  --accent-hover: #E08840;
+  --accent-muted: rgba(208, 120, 48, 0.12);
+  --ink-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+
+[data-theme="safe"] {
+  --bg: #161618;
+  --surface: #222228;
+  --surface-raised: #2A2A30;
+  --border: #363640;
+  --hover: #2A2A32;
+  --text: #E0E0E4;
+  --text-secondary: #B0B0B8;
+  --muted: #88889A;
+  --faint: #606070;
+  --accent: #4466DD;
+  --accent-fg: #FFFFFF;
+  --accent-hover: #5576ED;
+  --accent-muted: rgba(68, 102, 221, 0.12);
+  --ink-grain: none;
+}
+
+/* ── Reset ────────────────────────────────────────────────────────────────── */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  width: 308px;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: "Songti SC", "Palatino Linotype", Georgia, serif;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* ── Shell ────────────────────────────────────────────────────────────────── */
+
+.pop {
+  position: relative;
+  padding: 18px 16px 15px;
+  overflow: hidden;
+}
+
+.content {
+  position: relative;
+}
+
+/* ── Entrance ─────────────────────────────────────────────────────────────── */
+
+@keyframes pop-rise {
+  from { opacity: 0; transform: translateY(9px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.rise {
+  animation: pop-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes seal-press {
+  0%   { opacity: 0; transform: rotate(-3deg) scale(1.5); }
+  60%  { opacity: 1; transform: rotate(-3deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(-3deg) scale(1); }
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-muted); }
+  50%      { opacity: 0.55; box-shadow: 0 0 0 3px transparent; }
+}
+
+/* ── Grain / atmosphere ───────────────────────────────────────────────────── */
+
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--ink-grain);
+  background-size: 256px 256px;
+}
+
+.glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(140px 100px at 90% -14%, var(--accent-muted), transparent 70%);
+}
+
+/* ── Brand: seal + wordmark ───────────────────────────────────────────────── */
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+/* Hand-pressed chop — the page's signature mark */
+.seal {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  line-height: 1;
+  color: var(--accent);
+  background: var(--accent-muted);
+  border: 1.5px solid var(--accent);
+  border-radius: 7px;
+  transform: rotate(-3deg);
+  animation: seal-press 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* inner frame, like a carved seal border */
+.seal::after {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  opacity: 0.45;
+}
+
+.wordmark {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.wordmark-ai { color: var(--accent); }
+
+.tagline {
+  margin: 3px 0 0;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* ── Hairline ─────────────────────────────────────────────────────────────── */
+
+.hairline {
+  position: relative;
+  height: 1px;
+  border: none;
+  margin: 14px 0;
+  background: linear-gradient(90deg, transparent, var(--border) 24%, var(--border) 76%, transparent);
+}
+
+/* lozenge mark centered on the rule */
+.hairline::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border: 1px solid var(--bg);
+  border-radius: 1px;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* ── Eyebrow labels ───────────────────────────────────────────────────────── */
+
+/* even vertical rhythm between sections */
+.block { margin-top: 16px; }
+
+.eyebrow {
+  margin: 0 0 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+}
+
+.eyebrow-row { margin-bottom: 9px; }
+
+/* ── Tone lineup (presentational) ─────────────────────────────────────────── */
+
+.chip-row {
+  display: flex;
+  gap: 7px;
+}
+
+.chip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0 9px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: default;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.chip-emoji { font-size: 17px; line-height: 1; }
+.chip-label {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+/* ── CTA ──────────────────────────────────────────────────────────────────── */
+
+.cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cta:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px var(--accent-muted);
+}
+
+.cta:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cta svg { transition: transform 0.16s ease; }
+.cta:hover svg { transform: translateX(3px); }
+
+/* ── Status line ──────────────────────────────────────────────────────────── */
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+/* ── Reduced motion ───────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .seal, .status-dot, .cta, .chip, .cta svg {
+    animation: none !important;
+    transition: none !important;
+  }
+  .seal { transform: rotate(-3deg); }
+}
