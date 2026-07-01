@@ -1,5 +1,5 @@
 import { injectBarBefore } from '../utils/rubo-bar';
-import { addTweetToHistory, customTemplatesStorage, adBlockStorage, AdBlockSettings, incrementBlockStat } from '../utils/storage';
+import { addTweetToHistory, customTemplatesStorage, adBlockStorage, AdBlockSettings, incrementBlockStat, watchlistStorage, remoteWatchlistStorage, getMergedWatchlist, WatchAccount, WATCH_CATEGORY_LABELS, normalizeHandle, setWatchAvatar } from '../utils/storage';
 import { TemplateCategory } from '../utils/reply-templates';
 import { remoteTemplatesStorage } from '../utils/remote-content';
 
@@ -100,6 +100,111 @@ export default defineContentScript({
     observeArticles();
     const viewScanObserver = new MutationObserver(() => observeArticles());
     viewScanObserver.observe(document.body, { childList: true, subtree: true });
+
+    // ── 外宣名单标识：给名单里账号的帖子/主页自动标红 ──────────────────
+    const WATCH_BADGE_CLASS = 'rubo-watch-badge';
+    const WATCH_BANNER_ID = 'rubo-watch-profile-banner';
+    let watchMap = new Map<string, WatchAccount>();
+
+    function makeBadge(acc: WatchAccount): HTMLElement {
+      const b = document.createElement('span');
+      b.className = WATCH_BADGE_CLASS;
+      b.textContent = '🚩 ' + WATCH_CATEGORY_LABELS[acc.category ?? 'other'];
+      b.title = '外宣名单：' + (acc.name ? acc.name + ' · ' : '') + '@' + acc.handle
+        + (acc.note ? '（' + acc.note + '）' : '');
+      b.style.cssText =
+        'display:inline-flex;align-items:center;margin-left:6px;padding:1px 7px;border-radius:999px;'
+        + 'background:#c00000;color:#fff;font-size:11px;font-weight:700;line-height:1.5;'
+        + 'vertical-align:middle;white-space:nowrap;cursor:default;';
+      return b;
+    }
+
+    // 从「作者名/主页名」节点里抠出归一化 handle（找第一个 @xxx 的 span）
+    function handleFromNode(node: Element | null): string {
+      if (!node) return '';
+      for (const span of node.querySelectorAll('span')) {
+        const t = span.textContent?.trim() ?? '';
+        if (t.startsWith('@')) return normalizeHandle(t);
+      }
+      return '';
+    }
+
+    // 已尝试回填头像的 handle，避免异步写盘间隙内重复写
+    const avatarPending = new Set<string>();
+
+    function captureAvatar(article: Element, acc: WatchAccount) {
+      const raw = article.querySelector('img[src*="profile_images"]')?.getAttribute('src');
+      if (!raw) return;
+      // 用稍大一档的尺寸，列表更清晰
+      const url = raw.replace(/_(normal|mini|x96)\./, '_bigger.');
+      if (acc.avatarUrl === url || avatarPending.has(acc.handle)) return;
+      avatarPending.add(acc.handle);
+      setWatchAvatar(acc.handle, url).finally(() => avatarPending.delete(acc.handle));
+    }
+
+    function markPosts() {
+      document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+        const nameEl = article.querySelector('[data-testid="User-Name"]');
+        if (!nameEl) return;
+        const h = handleFromNode(nameEl);
+        if (!h) return; // handle 尚未渲染，下次扫描再试
+        const existing = nameEl.querySelector('.' + WATCH_BADGE_CLASS);
+        const acc = watchMap.get(h);
+        if (acc) {
+          if (!existing) nameEl.appendChild(makeBadge(acc));
+          captureAvatar(article, acc); // 顺手抓真实头像回填
+        } else if (existing) {
+          existing.remove(); // 已移出名单 → 去掉旧徽章
+        }
+      });
+    }
+
+    function markProfile() {
+      const nameContainer = document.querySelector('[data-testid="UserName"]');
+      const existing = document.getElementById(WATCH_BANNER_ID);
+      const h = handleFromNode(nameContainer);
+      const acc = h ? watchMap.get(h) : undefined;
+      if (!acc || !nameContainer) { existing?.remove(); return; }
+      if (existing && existing.getAttribute('data-handle') === h) return; // 已标同一账号
+      existing?.remove();
+      const banner = document.createElement('div');
+      banner.id = WATCH_BANNER_ID;
+      banner.setAttribute('data-handle', h);
+      banner.textContent = '⚠️ 该账号已被标记为「' + WATCH_CATEGORY_LABELS[acc.category ?? 'other'] + '」'
+        + (acc.name ? ' · ' + acc.name : '') + (acc.note ? ' · ' + acc.note : '');
+      banner.style.cssText =
+        'margin:8px 12px;padding:8px 12px;border-radius:10px;background:#c00000;color:#fff;'
+        + 'font-size:13px;font-weight:700;line-height:1.5;';
+      nameContainer.insertAdjacentElement('afterend', banner);
+    }
+
+    function scanWatchlist() {
+      if (watchMap.size === 0) {
+        document.querySelectorAll('.' + WATCH_BADGE_CLASS).forEach((n) => n.remove());
+        document.getElementById(WATCH_BANNER_ID)?.remove();
+        return;
+      }
+      markPosts();
+      markProfile();
+    }
+
+    let watchTimer: ReturnType<typeof setTimeout> | null = null;
+    function throttledWatchScan() {
+      if (watchTimer) return;
+      watchTimer = setTimeout(() => { scanWatchlist(); watchTimer = null; }, 400);
+    }
+
+    async function reloadWatchMap() {
+      const merged = await getMergedWatchlist(); // 远程 + 手动合并
+      watchMap = new Map(merged.map((a) => [a.handle, a]));
+      scanWatchlist();
+    }
+    reloadWatchMap();
+    const unwatchWatchlist = watchlistStorage.watch(() => reloadWatchMap());
+    const unwatchRemoteWatchlist = remoteWatchlistStorage.watch(() => reloadWatchMap());
+
+    const watchObserver = new MutationObserver(throttledWatchScan);
+    watchObserver.observe(document.body, { childList: true, subtree: true });
 
     // ── Template injection into Twitter compose boxes ──────────────────────
 
@@ -553,15 +658,21 @@ export default defineContentScript({
       viewScanObserver.disconnect();
       toolbarObserver.disconnect();
       adScanObserver.disconnect();
+      watchObserver.disconnect();
       unwatchCustom();
       unwatchRemote();
       unwatchAdBlock();
+      unwatchWatchlist();
+      unwatchRemoteWatchlist();
       uncollapseAll();
+      document.querySelectorAll('.' + WATCH_BADGE_CLASS).forEach((n) => n.remove());
+      document.getElementById(WATCH_BANNER_ID)?.remove();
       document.getElementById(SIDEBAR_CSS_ID)?.remove();
       document.getElementById(GROK_CSS_ID)?.remove();
       document.getElementById(CHAT_CSS_ID)?.remove();
       closeDropdown();
       if (throttleTimer) clearTimeout(throttleTimer);
+      if (watchTimer) clearTimeout(watchTimer);
     });
   },
 });

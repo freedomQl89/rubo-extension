@@ -1,5 +1,6 @@
 import { storage } from 'wxt/utils/storage';
 import type { TemplateCategory } from './reply-templates';
+import { remoteWatchlistStorage, normalizeHandle, WatchAccount, WatchCategory } from './storage';
 
 const CONTENT_BASE_URL = 'https://raw.githubusercontent.com/freedomQl89/rubo-content/main';
 
@@ -91,4 +92,48 @@ export async function fetchRemoteContent(force = false): Promise<void> {
   }
 
   await lastFetchStorage.setValue(Date.now());
+}
+
+// ── 外宣名单：从 GitHub 同步（独立 TTL，便于「立即同步」按钮单独刷新）──
+
+const watchlistLastFetch = storage.defineItem<number>(
+  'local:remote_watchlist_last_fetch',
+  { defaultValue: 0 },
+);
+
+interface RemoteWatchEntry {
+  handle: string;
+  name?: string;
+  category?: WatchCategory;
+  note?: string;
+}
+
+export async function fetchRemoteWatchlist(force = false): Promise<void> {
+  if (!force) {
+    const last = await watchlistLastFetch.getValue();
+    if (last && Date.now() - last < CACHE_TTL) return;
+  }
+
+  const data = await fetchJson<RemoteWatchEntry[]>('watchlist.json');
+  if (!Array.isArray(data)) return; // 拉取失败 → 保留旧缓存，不更新时间戳（下次重试）
+
+  const list: WatchAccount[] = [];
+  const seen = new Set<string>();
+  for (const e of data) {
+    const handle = normalizeHandle(e?.handle ?? '');
+    if (!handle || seen.has(handle)) continue;
+    seen.add(handle);
+    list.push({
+      id: 'remote:' + handle,
+      handle,
+      name: e.name?.trim() || undefined,
+      category: e.category ?? 'other',
+      note: e.note?.trim() || undefined,
+      source: 'remote',
+      addedAt: 0,
+    });
+  }
+
+  await remoteWatchlistStorage.setValue(list);
+  await watchlistLastFetch.setValue(Date.now());
 }

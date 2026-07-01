@@ -1,9 +1,13 @@
 import { pendingContextStorage, pendingModeStorage, ReplyMode } from '../utils/storage';
-import { fetchRemoteContent } from '../utils/remote-content';
+import { fetchRemoteContent, fetchRemoteWatchlist } from '../utils/remote-content';
 
 export default defineBackground(() => {
-  chrome.runtime.onInstalled.addListener(() => fetchRemoteContent(true));
+  chrome.runtime.onInstalled.addListener(() => {
+    fetchRemoteContent(true);
+    fetchRemoteWatchlist(true);
+  });
   fetchRemoteContent();
+  fetchRemoteWatchlist();
   chrome.contextMenus.create({
     id: 'rubo-reply',
     title: '用 Rubo AI 回复',

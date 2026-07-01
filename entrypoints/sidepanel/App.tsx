@@ -20,6 +20,7 @@ import ChatList from '../../components/ChatList';
 import SessionHistory from '../../components/SessionHistory';
 import TweetHistory from '../../components/TweetHistory';
 import TemplateManager from '../../components/TemplateManager';
+import Watchlist from '../../components/Watchlist';
 
 const DEFAULT_THEMES: { key: ThemeKey; label: string; sub: string; dot: string }[] = [
   { key: 'imperial',  label: '墨金',   sub: '暗黑典雅',   dot: '#C89B3C' },
@@ -81,6 +82,15 @@ function IconGear() {
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
       <circle cx="9" cy="9" r="2.8" stroke="currentColor" strokeWidth="1.4"/>
       <path d="M9 2V3.5M9 14.5V16M16 9H14.5M3.5 9H2M13.9 4.1L12.8 5.2M5.2 12.8L4.1 13.9M13.9 13.9L12.8 12.8M5.2 5.2L4.1 4.1" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+    </svg>
+  );
+}
+
+function IconFlag() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <path d="M4.5 2.5V15.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+      <path d="M4.5 3C7 1.8 9 4.2 11.5 3C12.6 2.5 13.5 3 13.5 3V9.5C13.5 9.5 12.6 9 11.5 9.5C9 10.7 7 8.3 4.5 9.5V3Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
     </svg>
   );
 }
@@ -226,7 +236,7 @@ function SettingsSection({ title, children }: { title: string; children: React.R
 export default function App() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [view, setView] = useState<'chat' | 'history' | 'tweets' | 'settings'>('chat');
+  const [view, setView] = useState<'chat' | 'history' | 'tweets' | 'watchlist' | 'settings'>('chat');
   const [isLoading, setIsLoading] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
   const [showDailyWord, setShowDailyWord] = useState(false);
@@ -473,6 +483,13 @@ export default function App() {
             <IconClock />
           </HeaderBtn>
           <HeaderBtn
+            onClick={() => setView(view === 'watchlist' ? 'chat' : 'watchlist')}
+            active={view === 'watchlist'}
+            title="外宣名单"
+          >
+            <IconFlag />
+          </HeaderBtn>
+          <HeaderBtn
             onClick={() => setShowDailyWord((v) => !v)}
             active={showDailyWord}
             title="今日一言"
@@ -568,6 +585,7 @@ export default function App() {
             }}
           />
         )}
+        {view === 'watchlist' && <Watchlist />}
         {view === 'chat' && (
           <ChatList
             messages={activeSession?.messages ?? []}
