@@ -1,5 +1,5 @@
 import { injectBarBefore } from '../utils/rubo-bar';
-import { addTweetToHistory, customTemplatesStorage, adBlockStorage, AdBlockSettings, incrementBlockStat, watchlistStorage, remoteWatchlistStorage, getMergedWatchlist, WatchAccount, WATCH_CATEGORY_LABELS, normalizeHandle, setWatchAvatar } from '../utils/storage';
+import { addTweetToHistory, customTemplatesStorage, adBlockStorage, AdBlockSettings, incrementBlockStat, watchlistStorage, remoteWatchlistStorage, getMergedWatchlist, WatchAccount, WATCH_CATEGORY_LABELS, normalizeHandle, setWatchAvatar, accountCountryStorage } from '../utils/storage';
 import { TemplateCategory } from '../utils/reply-templates';
 import { remoteTemplatesStorage } from '../utils/remote-content';
 
@@ -191,7 +191,7 @@ export default defineContentScript({
     let watchTimer: ReturnType<typeof setTimeout> | null = null;
     function throttledWatchScan() {
       if (watchTimer) return;
-      watchTimer = setTimeout(() => { scanWatchlist(); watchTimer = null; }, 400);
+      watchTimer = setTimeout(() => { scanWatchlist(); markCountries(); requestCountriesForPage(); watchTimer = null; }, 400);
     }
 
     async function reloadWatchMap() {
@@ -205,6 +205,177 @@ export default defineContentScript({
 
     const watchObserver = new MutationObserver(throttledWatchScan);
     watchObserver.observe(document.body, { childList: true, subtree: true });
+
+    // ── 账号注册地：接收主世界钩子抓到的数据 → 缓存 → 打「📍注册地」徽章 ──────
+    const COUNTRY_CHIP_CLASS = 'rubo-country-chip';
+    const COUNTRY_PROFILE_ID = 'rubo-country-profile';
+    const countryMap = new Map<string, { country?: string; code?: string }>();
+
+    const CN_COUNTRY: Record<string, string> = {
+      CN: '中国', HK: '香港', MO: '澳门', TW: '台湾', US: '美国', RU: '俄罗斯',
+      GB: '英国', UK: '英国', FR: '法国', DE: '德国', JP: '日本', KR: '韩国',
+      IN: '印度', SG: '新加坡', MY: '马来西亚', TH: '泰国', VN: '越南',
+      CA: '加拿大', AU: '澳大利亚', NZ: '新西兰', BR: '巴西', ZA: '南非',
+      PK: '巴基斯坦', ID: '印尼', PH: '菲律宾', AE: '阿联酋', TR: '土耳其',
+      IR: '伊朗', KP: '朝鲜', ES: '西班牙', IT: '意大利', NL: '荷兰',
+    };
+
+    // X 的 account_based_in 返回英文全名，映射到 ISO 代码以便出国旗 + 中文名
+    const EN_NAME_TO_CODE: Record<string, string> = {
+      china: 'CN', 'hong kong': 'HK', macau: 'MO', 'macao': 'MO', taiwan: 'TW',
+      'united states': 'US', 'united states of america': 'US', russia: 'RU',
+      'united kingdom': 'GB', 'great britain': 'GB', france: 'FR', germany: 'DE',
+      japan: 'JP', 'south korea': 'KR', korea: 'KR', india: 'IN', singapore: 'SG',
+      malaysia: 'MY', thailand: 'TH', vietnam: 'VN', canada: 'CA', australia: 'AU',
+      'new zealand': 'NZ', brazil: 'BR', 'south africa': 'ZA', pakistan: 'PK',
+      indonesia: 'ID', philippines: 'PH', 'united arab emirates': 'AE', turkey: 'TR',
+      'türkiye': 'TR', iran: 'IR', 'north korea': 'KP', spain: 'ES', italy: 'IT',
+      netherlands: 'NL', 'saudi arabia': 'SA', israel: 'IL', ukraine: 'UA',
+    };
+
+    function codeToFlag(code?: string): string {
+      if (!code || !/^[A-Za-z]{2}$/.test(code)) return '';
+      return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt(0)));
+    }
+
+    function fmtCountry(c: { country?: string; code?: string }): string {
+      let code = c.code?.toUpperCase();
+      if (!code && c.country) code = EN_NAME_TO_CODE[c.country.trim().toLowerCase()];
+      const name = (code && CN_COUNTRY[code]) || c.country || code || '未知';
+      const flag = codeToFlag(code);
+      return (flag ? flag + ' ' : '') + name;
+    }
+
+    function makeCountryChip(c: { country?: string; code?: string }): HTMLElement {
+      const s = document.createElement('span');
+      s.className = COUNTRY_CHIP_CLASS;
+      s.textContent = '📍' + fmtCountry(c);
+      s.title = '账号注册地（X「About this account」）';
+      s.style.cssText =
+        'display:inline-flex;align-items:center;margin-left:6px;padding:1px 7px;border-radius:999px;'
+        + 'background:#334155;color:#fff;font-size:11px;font-weight:600;line-height:1.5;'
+        + 'vertical-align:middle;white-space:nowrap;cursor:default;';
+      return s;
+    }
+
+    function markCountries() {
+      if (countryMap.size === 0) return;
+      document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+        const nameEl = article.querySelector('[data-testid="User-Name"]');
+        if (!nameEl) return;
+        const h = handleFromNode(nameEl);
+        const c = h ? countryMap.get(h) : undefined;
+        if (!c) return;
+        if (!nameEl.querySelector('.' + COUNTRY_CHIP_CLASS)) nameEl.appendChild(makeCountryChip(c));
+      });
+      // 个人主页：醒目展示当前账号注册地
+      const nameContainer = document.querySelector('[data-testid="UserName"]');
+      const existing = document.getElementById(COUNTRY_PROFILE_ID);
+      const h = handleFromNode(nameContainer);
+      const c = h ? countryMap.get(h) : undefined;
+      if (!c || !nameContainer) { existing?.remove(); return; }
+      if (existing && existing.getAttribute('data-handle') === h) return;
+      existing?.remove();
+      const badge = document.createElement('div');
+      badge.id = COUNTRY_PROFILE_ID;
+      badge.setAttribute('data-handle', h);
+      badge.textContent = '📍 注册地：' + fmtCountry(c);
+      badge.style.cssText =
+        'margin:8px 12px;padding:6px 12px;border-radius:10px;background:#334155;color:#fff;'
+        + 'font-size:13px;font-weight:700;line-height:1.5;display:inline-block;';
+      nameContainer.insertAdjacentElement('afterend', badge);
+    }
+
+    let countryPersistTimer: ReturnType<typeof setTimeout> | null = null;
+    function persistCountries() {
+      if (countryPersistTimer) return;
+      countryPersistTimer = setTimeout(async () => {
+        countryPersistTimer = null;
+        const obj: Record<string, { country?: string; code?: string; ts: number }> = {};
+        for (const [h, v] of countryMap) obj[h] = { ...v, ts: Date.now() };
+        await accountCountryStorage.setValue(obj);
+      }, 1500);
+    }
+
+    function onCountryItems(items: { handle?: string; country?: string; code?: string }[]) {
+      let changed = false;
+      for (const it of items ?? []) {
+        const h = String(it.handle ?? '').toLowerCase();
+        if (!h || (!it.country && !it.code)) continue;
+        const prev = countryMap.get(h);
+        if (!prev || prev.country !== it.country || prev.code !== it.code) {
+          countryMap.set(h, { country: it.country, code: it.code });
+          changed = true;
+        }
+      }
+      if (changed) { persistCountries(); markCountries(); }
+    }
+
+    // ── 主动请求注册地：访问主页 / 名单账号 → 让钩子用登录态去查（含节流，避免刷接口）──
+    const requestedCountry = new Set<string>();
+    const countryQueue: string[] = [];
+    let countryQTimer: ReturnType<typeof setTimeout> | null = null;
+    let rateRemaining = Infinity;   // 来自响应头 x-rate-limit-remaining
+    let rateResetMs = 0;            // x-rate-limit-reset（毫秒）
+
+    function pumpCountryQueue() {
+      if (countryQTimer || !countryQueue.length) return;
+      const now = Date.now();
+      // 配额将尽 → 等到窗口重置再继续（上限 16 分钟，防异常值）
+      if (rateRemaining <= 1 && rateResetMs > now) {
+        const wait = Math.min(rateResetMs - now + 500, 16 * 60 * 1000);
+        countryQTimer = setTimeout(() => { countryQTimer = null; rateRemaining = Infinity; pumpCountryQueue(); }, wait);
+        return;
+      }
+      const next = countryQueue.shift();
+      if (!next) return;
+      if (rateRemaining !== Infinity) rateRemaining--; // 乐观自减，响应头回来会校正
+      window.postMessage({ __rubo: 'RUBO_FETCH_COUNTRY', screenName: next }, '*');
+      countryQTimer = setTimeout(() => { countryQTimer = null; pumpCountryQueue(); }, 800);
+    }
+
+    function maybeRequestCountry(h: string) {
+      if (!h || countryMap.has(h) || requestedCountry.has(h)) return;
+      requestedCountry.add(h);
+      countryQueue.push(h);
+      pumpCountryQueue();
+    }
+
+    // 仅当进入某个用户主页时，自动查该主页账号的注册地（时间线/名单账号不主动查）
+    function requestCountriesForPage() {
+      const ph = handleFromNode(document.querySelector('[data-testid="UserName"]'));
+      if (ph) maybeRequestCountry(ph);
+    }
+
+    function onWindowMessage(e: MessageEvent) {
+      if (e.source !== window) return;
+      const d = e.data;
+      if (!d) return;
+      if (d.__rubo === 'RUBO_ACCOUNT_COUNTRY' && Array.isArray(d.items)) onCountryItems(d.items);
+      else if (d.__rubo === 'RUBO_COUNTRY_RATELIMIT') {
+        if (typeof d.remaining === 'number') rateRemaining = d.remaining;
+        if (typeof d.reset === 'number') rateResetMs = d.reset * 1000;
+      } else if (d.__rubo === 'RUBO_COUNTRY_FAIL') {
+        if (d.status === 429) {
+          // 撞配额：等窗口重置后重试该账号
+          rateRemaining = 0;
+          if (!rateResetMs || rateResetMs < Date.now()) rateResetMs = Date.now() + 60_000;
+          const h = String(d.screenName ?? '').toLowerCase();
+          if (h) { requestedCountry.delete(h); maybeRequestCountry(h); }
+        } else {
+          // 其它失败（多半是接口需要 x-client-transaction-id）：不再重试，避免刷接口
+          try { console.debug('[rubo-country] 自动查询失败', d.screenName, 'status', d.status); } catch { /* noop */ }
+        }
+      }
+    }
+    window.addEventListener('message', onWindowMessage);
+
+    // 冷启动：从缓存恢复，刷新后立即有徽章
+    accountCountryStorage.getValue().then((cache) => {
+      for (const [h, v] of Object.entries(cache ?? {})) countryMap.set(h, { country: v.country, code: v.code });
+      markCountries();
+      requestCountriesForPage();
+    });
 
     // ── Template injection into Twitter compose boxes ──────────────────────
 
@@ -664,9 +835,14 @@ export default defineContentScript({
       unwatchAdBlock();
       unwatchWatchlist();
       unwatchRemoteWatchlist();
+      window.removeEventListener('message', onWindowMessage);
       uncollapseAll();
       document.querySelectorAll('.' + WATCH_BADGE_CLASS).forEach((n) => n.remove());
       document.getElementById(WATCH_BANNER_ID)?.remove();
+      document.querySelectorAll('.' + COUNTRY_CHIP_CLASS).forEach((n) => n.remove());
+      document.getElementById(COUNTRY_PROFILE_ID)?.remove();
+      if (countryPersistTimer) clearTimeout(countryPersistTimer);
+      if (countryQTimer) clearTimeout(countryQTimer);
       document.getElementById(SIDEBAR_CSS_ID)?.remove();
       document.getElementById(GROK_CSS_ID)?.remove();
       document.getElementById(CHAT_CSS_ID)?.remove();

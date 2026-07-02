@@ -187,6 +187,22 @@ export async function getMergedWatchlist(): Promise<WatchAccount[]> {
   return mergeWatchlists(remote, manual);
 }
 
+// ── 账号注册地缓存 ─────────────────────────────────────────────
+// 主世界钩子从 X 自己的响应里抓到「注册地(Based in)」后，按 handle 缓存到这里，
+// 页面刷新后仍能立即显示徽章。key = 归一化 handle。
+export interface AccountCountry {
+  /** X 返回的国家/地区原文（英文），如 "China" */
+  country?: string;
+  /** ISO-3166 两字母代码（若有），如 "CN" */
+  code?: string;
+  ts: number;
+}
+
+export const accountCountryStorage = storage.defineItem<Record<string, AccountCountry>>(
+  'local:account_country_cache',
+  { defaultValue: {} },
+);
+
 /** 从 @handle / 个人主页链接 / 裸字符串里提取归一化 handle（无 @、小写） */
 export function normalizeHandle(raw: string): string {
   return raw

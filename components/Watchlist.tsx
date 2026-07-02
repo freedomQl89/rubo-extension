@@ -219,7 +219,7 @@ export default function Watchlist() {
           )}
           <input
             style={{ ...inputStyle, flex: 1 }}
-            placeholder="@用户名 或主页链接（如 @GuYanMuChan）"
+            placeholder="@用户名或主页链接"
             value={handle}
             onChange={(e) => setHandle(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
@@ -227,7 +227,7 @@ export default function Watchlist() {
         </div>
         <input
           style={inputStyle}
-          placeholder="备注名（可选，如 孤烟暮蝉）"
+          placeholder="备注名（可选）"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
